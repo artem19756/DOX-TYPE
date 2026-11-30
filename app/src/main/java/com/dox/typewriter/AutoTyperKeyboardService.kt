@@ -12,6 +12,7 @@ import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import kotlin.random.Random
 
 class AutoTyperKeyboardService : InputMethodService() {
     private val prefs by lazy { getSharedPreferences("dox_type", Context.MODE_PRIVATE) }
@@ -22,7 +23,7 @@ class AutoTyperKeyboardService : InputMethodService() {
     private var typing = false
     private var status: TextView? = null
     private var startButton: Button? = null
-    private val segmentLimit = 280
+    private var lastChunkWords = 0
 
     override fun onCreate() {
         super.onCreate()
@@ -54,15 +55,15 @@ class AutoTyperKeyboardService : InputMethodService() {
         }
         root.addView(status)
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        startButton = makeButton("ПЕЧАТЬ") { startCurrentSegment() }
+        startButton = makeButton("ПЕЧАТЬ") { startCurrentChunk() }
         row.addView(startButton, LinearLayout.LayoutParams(0, dp(46), 1f))
         val pause = makeButton("ПАУЗА") { pauseTyping() }
         row.addView(pause, LinearLayout.LayoutParams(0, dp(46), 1f).apply { leftMargin = dp(6) })
-        val next = makeButton("ДАЛЬШЕ") { continueNextSegment() }
+        val next = makeButton("ДАЛЬШЕ") { continueNextChunk() }
         row.addView(next, LinearLayout.LayoutParams(0, dp(46), 1f).apply { leftMargin = dp(6) })
         root.addView(row)
         root.addView(TextView(this).apply {
-            text = "После фрагмента отправь сообщение вручную, очисти поле и нажми «ДАЛЬШЕ»."
+            text = "Автопечать по 5–7 слов. После каждого фрагмента отправь сообщение вручную, очисти поле и нажми «ДАЛЬШЕ»."
             textSize = 10f
             setTextColor(0xFF777780.toInt())
             setPadding(dp(5), dp(7), dp(5), 0)
@@ -70,7 +71,7 @@ class AutoTyperKeyboardService : InputMethodService() {
         return root
     }
 
-    private fun startCurrentSegment() {
+    private fun startCurrentChunk() {
         if (typing) return
         source = prefs.getString("draft", "") ?: ""
         if (source.isBlank()) { setStatus("Сначала сохрани текст в приложении"); return }
@@ -78,28 +79,43 @@ class AutoTyperKeyboardService : InputMethodService() {
             position = 0
             prefs.edit().putInt("position", 0).apply()
         }
-        typeSegment()
+        typeChunk()
     }
 
-    private fun continueNextSegment() {
+    private fun continueNextChunk() {
         if (typing) return
         source = prefs.getString("draft", "") ?: ""
         if (source.isBlank()) { setStatus("Сначала сохрани текст в приложении"); return }
         if (position >= source.length) { setStatus("Текст закончился"); return }
-        typeSegment()
+        typeChunk()
     }
 
-    private fun typeSegment() {
-        if (currentInputConnection == null) { setStatus("Открой поле ввода Telegram"); return }
-        val start = position
-        var end = (start + segmentLimit).coerceAtMost(source.length)
-        if (end < source.length) {
-            val boundary = source.lastIndexOf(' ', end)
-            if (boundary > start + segmentLimit / 2) end = boundary + 1
+    private fun findChunkEnd(start: Int): Pair<Int, Int> {
+        val targetWords = Random.nextInt(5, 8)
+        var index = start
+        var words = 0
+        var insideWord = false
+        while (index < source.length) {
+            val isSpace = source[index].isWhitespace()
+            if (!isSpace && !insideWord) {
+                words++
+                insideWord = true
+            } else if (isSpace) {
+                insideWord = false
+            }
+            index++
+            if (words >= targetWords && !insideWord) break
         }
-        segmentEnd = end
+        return Pair(index, words)
+    }
+
+    private fun typeChunk() {
+        if (currentInputConnection == null) { setStatus("Открой поле ввода Telegram"); return }
+        val result = findChunkEnd(position)
+        segmentEnd = result.first
+        lastChunkWords = result.second
         typing = true
-        setStatus("Печатаю фрагмент…")
+        setStatus("Печатаю фрагмент (" + lastChunkWords + " слов)…")
         updateButtons()
         typeNextCharacter()
     }
@@ -109,7 +125,7 @@ class AutoTyperKeyboardService : InputMethodService() {
         if (position >= segmentEnd || position >= source.length) {
             typing = false
             prefs.edit().putInt("position", position).apply()
-            setStatus(if (position >= source.length) "Готово • весь текст напечатан" else "Фрагмент готов • отправь вручную")
+            setStatus(if (position >= source.length) "Готово • весь текст напечатан" else "Фрагмент готов • " + lastChunkWords + " слов • отправь вручную")
             updateButtons()
             return
         }
