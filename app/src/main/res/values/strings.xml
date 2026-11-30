@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">DOX TYPE</string>
+    <string name="accessibility_description">Постепенно вводит текст в выбранное вами текстовое поле после запуска автопечати.</string>
+</resources>
