@@ -89,7 +89,7 @@ class MainActivity : Activity() {
         val name = EditText(this).apply { hint = "Название шаблона"; setSingleLine(); setTextColor(Color.WHITE); setPadding(dp(12), dp(10), dp(12), dp(10)); setBackground(roundBg(0xFF202027.toInt(), dp(12))) }
         AlertDialog.Builder(this).setTitle("Новый шаблон").setView(name)
             .setPositiveButton("СОХРАНИТЬ") { _, _ ->
-                val title = name.text.toString().trim().ifBlank { "Шаблон ${templateArray().length + 1}" }
+                val title = name.text.toString().trim().ifBlank { "Шаблон ${templateArray().length() + 1}" }
                 val arr = templateArray()
                 arr.put(JSONObject().put("name", title).put("text", value))
                 prefs.edit().putString("templates", arr.toString()).putString("draft", value).apply()
